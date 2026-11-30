@@ -1165,7 +1165,7 @@
   </div>
 
   <div class="foot">
-    <span id="calcVersionStamp">计算口径 v3.2.17 · 更新于 2026-11-23</span>
+    <span id="calcVersionStamp">计算口径 v3.2.18 · 更新于 2026-11-30</span>
   </div>
 </div>
 
@@ -1276,9 +1276,9 @@
 
           <h4>淘宝闪购直营</h4>
           <div class="manual-formula">技术服务费 = 扣费基数 × 自定义费率（默认 7%）× 78.5%，不设 1.55 元保底</div>
-          <div class="manual-formula">距离加价 = max（配送距离 − 3km，0）× 0.6 元</div>
-          <div class="manual-formula">25–50 元客单部分：每满 5 元加 0.6 元；50 元以上部分：每满 5 元加 0.8 元</div>
-          <div class="manual-formula">配送费 =（3.5 元 + 距离加价 + 客单加价 + 时段加价）× 78.5%</div>
+          <div class="manual-formula">3 公里内无距离加价；超出部分每满 0.3 公里加 0.30 元，不满一档不加</div>
+          <div class="manual-formula">扣费基数超过 25 元后，每满 3 元加 0.42 元，不满一档不加</div>
+          <div class="manual-formula">配送费 =（4.2 元 + 距离加价 + 客单加价 + 时段加价）× 78.5%；21:00–02:59 加 0.5 元，03:00–05:59 加 1 元，其余时段不加（均先加后折）。</div>
           <div class="manual-formula">直营到手 = 扣费基数 − 技术服务费 − 配送费</div>
 
           <h4>淘宝闪购代理</h4>
@@ -1501,9 +1501,9 @@ function tickTo(el, target){
 const TIME = {
   day:  {mtz:0,   mtd:0,   tb:0  },
   t21:  {mtz:0.3, mtd:0.5, tb:0.5},
-  t0_2: {mtz:0.8, mtd:1.0, tb:1.0},
-  t2_3: {mtz:1.0, mtd:1.0, tb:1.0},
-  t3_6: {mtz:1.0, mtd:1.0, tb:1.5},
+  t0_2: {mtz:0.8, mtd:1.0, tb:0.5},
+  t2_3: {mtz:1.0, mtd:1.0, tb:0.5},
+  t3_6: {mtz:1.0, mtd:1.0, tb:1.0},
 };
 
 function getDist(){
@@ -1570,7 +1570,7 @@ function inferProductTbZhiTechRate(p){
   const distTB=Math.max(0,dist-3)*0.6;
   const cliTB=Math.floor(Math.min(Math.max(TBbase-25,0),25)/5)*0.6+Math.floor(Math.max(TBbase-50,0)/5)*0.8;
   // 未保存技术费率快照的旧记录按原 75% 系数反推，保留当时的城市技术费率。
-  const tbZhiShip=(3.5+distTB+cliTB+t.tb)*0.75;
+  const tbZhiShip=(3.5+distTB+cliTB+({day:0,t21:0.5,t0_2:1,t2_3:1,t3_6:1.5}[p.time]||0))*0.75;
   const tbDaiNet=TBbase-grossBase*0.18;
   const tbZhiNet=P*((storedRate-0.4*ratio(P,tbDaiNet))/0.6);
   const inferred=(TBbase-tbZhiShip-tbZhiNet)/(TBbase*0.75);
@@ -1601,10 +1601,10 @@ function calcScenario(P, dMT, dTB, packFee, dist, t, mtAct, tbAct, tbZhiTechRate
   const TBbase = (P + packFee) - discPayTB - tbAct;
   const distMTz = Math.max(0, dist-2.5) * 1.1;
   const distMTd = Math.min(Math.max(dist-2.5,0),2.5)*0.7 + Math.max(dist-5,0)*1.2;
-  const distTB  = Math.max(0, dist-3) * 0.6;
+  const distTB = Math.floor((Math.max(0,dist-3)+1e-10)/0.3)*0.30;
   const cliMTz = Math.max(0, MTbase-30) * 0.08;
   const cliMTd = Math.min(Math.max(0, grossBase-20) * 0.1, 50);
-  const cliTB  = Math.floor(Math.min(Math.max(TBbase-25,0),25)/5)*0.6 + Math.floor(Math.max(TBbase-50,0)/5)*0.8;
+  const cliTB = Math.floor((Math.max(0,TBbase-25)+1e-10)/3)*0.42;
 
   const mtZhiTech = Math.max(MTbase*0.06, 1.3);
   const mtZhiShip = 3 + distMTz + cliMTz + t.mtz;
@@ -1620,7 +1620,7 @@ function calcScenario(P, dMT, dTB, packFee, dist, t, mtAct, tbAct, tbZhiTechRate
 
   // 淘宝原直营城市：技术服务费、平台配送费统一采用 78.5% 折扣系数。
   const tbZhiTech = TBbase*tbZhiTechPct*0.785;
-  const tbZhiShip = (3.5 + distTB + cliTB + t.tb) * 0.785;
+  const tbZhiShip = (4.2 + distTB + cliTB + t.tb) * 0.785;
   const tbZhiNet  = TBbase - tbZhiTech - tbZhiShip;
   const tbDaiPack = grossBase*0.18;
   const tbDaiNet  = TBbase - tbDaiPack;
@@ -1802,7 +1802,7 @@ function compute(){
   $("tb_brk").innerHTML =
     blk("直营（技术费"+tbZhiTechRateLabel()+"%×0.785+配送费78.5%）", s.TBm, P-s.TBm, [
       ["技术服务费 成交×"+tbZhiTechRateLabel()+"%×0.785", -s.tbZhiTech],
-      ["配送费 [起步3.5+距离+客单+时段]×0.785", -s.tbZhiShip],
+      ["配送费 [起步4.2+距离+客单+时段]×0.785", -s.tbZhiShip],
       g.tbAct? ["活动出资", -g.tbAct]:null,
     ], s.tbZhiNet, r(s.tbZhiNet)) +
     blk("代理（运营服务费18%全包）", s.TBm, P-s.TBm, [
@@ -3978,9 +3978,10 @@ function initFullModuleLayout(){
 }
 
 // ===== 独立工作流中心 =====
-const CALC_VERSION = "v3.2.17";
-const CALC_UPDATED = "2026-11-23";
+const CALC_VERSION = "v3.2.18";
+const CALC_UPDATED = "2026-11-30";
 const CALC_CHANGELOG = [
+  {version:"v3.2.18",date:"2026-11-30",items:["更新淘宝直营配送起步价、距离及客单整档加价和夜间加价；技术费、美团及淘宝代理不变"]},
   {version:"v3.2.17",date:"2026-11-23",items:["套餐配置按基础参数和双平台活动分组，统一控件高度和窄屏布局"]},
   {version:"v3.2.16",date:"2026-11-23",items:["周边套餐测算支持直接修改本次配置，说明书同步更新"]},
   {version:"v3.2.15",date:"2026-11-23",items:["周边套餐测算新增配置核对区，展示导出平台及折扣、活动和费用设置，说明书同步更新"]},
