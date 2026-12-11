@@ -1165,7 +1165,7 @@
   </div>
 
   <div class="foot">
-    <span id="calcVersionStamp">计算口径 v3.2.19 · 更新于 2026-12-01</span>
+    <span id="calcVersionStamp">计算口径 v3.2.20 · 更新于 2026-12-11</span>
   </div>
 </div>
 
@@ -1220,7 +1220,7 @@
 
         <section class="manual-section" id="manual-combo">
           <h3>3. 周边套餐测算</h3>
-          <p>基础参数在上，美团和淘宝活动分组在下。在周边套餐测算顶部可直接修改平台、折扣、活动和费用。打开时带入看板配置，修改仅用于本次套餐，不反写看板；改动后须重新生成预览才能导出或追加。</p>
+          <p>基础参数在上，美团和淘宝活动分组在下。在周边套餐测算顶部可直接修改平台、折扣、活动和费用。打开时默认选中“美团＋淘宝（分表导出）”，其余配置从看板带入。修改仅用于本次套餐，不反写看板；改动后须重新生成预览才能导出或追加。</p>
           <p>批量组合产品与周边，统一核对价格、成本、活动及外卖毛利，再导出标准 Excel 或追加到汇总版。</p>
           <div class="manual-combo-intro">
             <div><b>① 粘贴资料</b><span>在“工具 → 周边套餐测算”中录入产品、周边和可选赠品。</span></div>
@@ -1240,7 +1240,7 @@
             <div class="manual-rule"><b>活动自动匹配</b><span>沿用当前折扣、打包费、配送及时段；活动门槛按“组合外卖原价 × 平台折扣＋打包费”计算。</span></div>
             <div class="manual-rule"><b>修改后重算</b><span>追加后修改原价、折扣或打包费，自动活动立即重新匹配；手动修改活动金额后保留自定义值。</span></div>
             <div class="manual-rule"><b>赠品测算</b><span>每个赠品分别扣减外卖毛利；两个以上赠品额外生成“赠送周边汇总”，按总成本扣减。</span></div>
-            <div class="manual-rule wide"><b>模板输出</b><span>冷、热测算在同一“测算格式”工作表左右并排，展开直营/代理、全国/北上新藏及 3km/4km；北上新藏外卖原价默认加 1 元。结果按周边分组，相同字段合并单元格；负外卖毛利或负外卖毛利率以粉色底提示。</span></div>
+            <div class="manual-rule wide"><b>模板输出</b><span>选择“美团＋淘宝（分表导出）”，一个 Excel 内生成“美团”和“淘宝闪购”两张工作表，按各自平台口径计算，不取平均。“美团＋淘宝（综合导出）”仍按两平台各占 50% 综合，和单平台选项一样输出一张“测算格式”工作表。每张表内冷、热左右并排，展开直营/代理、全国/北上新藏及 3km/4km；北上新藏外卖原价默认加 1 元。结果按周边分组，相同字段合并单元格；负外卖毛利或负外卖毛利率以粉色底提示。</span></div>
           </div>
           <div class="manual-callout"><b>数据量提示：</b>组合数量 = 产品数 × 周边数。单次最多生成 1000 条，避免误粘贴导致页面卡顿。</div>
         </section>
@@ -3978,9 +3978,10 @@ function initFullModuleLayout(){
 }
 
 // ===== 独立工作流中心 =====
-const CALC_VERSION = "v3.2.19";
-const CALC_UPDATED = "2026-12-01";
+const CALC_VERSION = "v3.2.20";
+const CALC_UPDATED = "2026-12-11";
 const CALC_CHANGELOG = [
+  {version:"v3.2.20",date:"2026-12-11",items:["周边套餐新增美团与淘宝分表导出：一次下载、两张工作表，各自独立计算；保留原综合与单平台导出，说明书同步"]},
   {version:"v3.2.19",date:"2026-12-01",items:["周边资料输入框仅展示四列格式提示；导入规则不变"]},
   {version:"v3.2.18",date:"2026-11-30",items:["更新淘宝直营配送起步价、距离及客单整档加价和夜间加价；技术费、美团及淘宝代理不变"]},
   {version:"v3.2.17",date:"2026-11-23",items:["套餐配置按基础参数和双平台活动分组，统一控件高度和窄屏布局"]},
@@ -4253,23 +4254,30 @@ function styleComboTemplateSheet(ws,title,comboRows,costKey,startCol,platform){
   setTitle(1,title);let next=addSection(2,"直营","zhi");next++;addSection(next,"代理","dai");
   return startCol+headers.length-1;
 }
+function fillComboTemplateWorkbook(wb,rows,platform){
+  const platformLabels={mt:"美团",tb:"淘宝闪购",both:"美团＋淘宝综合"};
+  const split=platform==="split";
+  for(const key of split?["mt","tb"]:[platform]){
+    const platformLabel=platformLabels[key],ws=wb.addWorksheet(split?platformLabel:"测算格式");
+    const coldEnd=styleComboTemplateSheet(ws,"外卖周边套餐（冷） · "+platformLabel,rows,"comboColdCost",1,key);
+    ws.getColumn(coldEnd+1).width=3;
+    styleComboTemplateSheet(ws,"外卖周边套餐（热） · "+platformLabel,rows,"comboHotCost",coldEnd+2,key);
+  }
+}
 async function exportComboTemplate(){
   if(!comboPending.length||comboStale)return;
   const rows=comboPending.slice(),platform=comboConfig.platform;
   const btn=$("comboExport");if(btn){btn.disabled=true;btn.textContent="正在生成…";}
   try{
     await ensureExcelJS();const wb=new ExcelJS.Workbook();wb.creator="茉莉奶白·测算工具";wb.created=new Date();
-    const platformLabel=platform==="mt"?"美团":platform==="tb"?"淘宝闪购":"美团＋淘宝综合",ws=wb.addWorksheet("测算格式");
-    const coldEnd=styleComboTemplateSheet(ws,"外卖周边套餐（冷） · "+platformLabel,rows,"comboColdCost",1,platform);
-    ws.getColumn(coldEnd+1).width=3;
-    styleComboTemplateSheet(ws,"外卖周边套餐（热） · "+platformLabel,rows,"comboHotCost",coldEnd+2,platform);
+    fillComboTemplateWorkbook(wb,rows,platform);
     const buffer=await wb.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})),a=document.createElement("a");
-    a.href=url;a.download="外卖周边套餐_图片模板版_"+new Date().toISOString().slice(0,10)+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    a.href=url;a.download="外卖周边套餐_图片模板版_"+(platform==="split"?"美团淘宝分表_":"")+new Date().toISOString().slice(0,10)+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     if(btn){btn.textContent="已导出 ✓";setTimeout(()=>{if($("comboExport"))$("comboExport").textContent="导出图片模板版 Excel";},1800);}
   }catch(e){if(btn)btn.textContent="导出失败，请联网重试";}finally{if(btn)btn.disabled=comboStale;}
 }
 function comboExportHelpHtml(){
-  return '<details class="combo-export-help"><summary>导出说明与示例</summary><div class="combo-export-help-body"><p>点击导出后会下载一个 Excel 文件，“冷”和“热”两套测算在同一个“测算格式”工作表中左右并排。每套表按直营、代理分区，同一周边的产品集中排列，连续一致的周边字段自动合并单元格。赠品分别输出外卖毛利和外卖毛利率；有多个赠品时，末尾增加全部赠品成本合计后的“赠送周边汇总”。负外卖毛利或负外卖毛利率显示粉色底。每个组合生成全国与北上新藏的 3km、4km 测算行；北上新藏外卖原价自动加 1 元，活动档位随新价格重新匹配。</p><div class="combo-export-demo" role="img" aria-label="Excel 导出示例：冷和热测算左右并排，包含范围、活动距离、套餐内容、价格、成本、到手价及外卖毛利"><div class="combo-export-tabs"><span>冷</span><span>热</span></div><div class="combo-export-sheet"><table><thead><tr><th>范围</th><th>活动距离</th><th>套餐内容</th><th>外卖原价</th><th>活动支出</th><th>到手价</th><th>产品成本</th><th>周边订货价</th><th>外卖毛利</th></tr></thead><tbody><tr><td>全国</td><td>3km</td><td>示例饮品＋示例周边</td><td>¥39.00</td><td>自动匹配</td><td>自动计算</td><td>冷成本</td><td>周边成本</td><td>自动计算</td></tr><tr><td>北上新藏</td><td>4km</td><td>示例饮品＋示例周边</td><td>¥40.00</td><td>重新匹配</td><td>自动计算</td><td>冷成本</td><td>周边成本</td><td>自动计算</td></tr></tbody></table></div><div class="combo-export-caption">示例仅展示主要字段；实际文件还会包含堂食原价、平台扣点、到手率、实付、外卖毛利率及赠送周边汇总。</div></div></div></details>';
+  return '<details class="combo-export-help"><summary>导出说明与示例</summary><div class="combo-export-help-body"><p>点击导出后下载一个 Excel 文件。“美团＋淘宝（分表导出）”在同一文件内分别生成“美团”和“淘宝闪购”两张工作表，不做平均；“综合导出”按两平台各占 50% 输出一张综合结果表。单平台也只输出一张表。每张表内冷、热两套测算左右并排。每套表按直营、代理分区，同一周边的产品集中排列，连续一致的周边字段自动合并单元格。赠品分别输出外卖毛利和外卖毛利率；有多个赠品时，末尾增加全部赠品成本合计后的“赠送周边汇总”。负外卖毛利或负外卖毛利率显示粉色底。每个组合生成全国与北上新藏的 3km、4km 测算行；北上新藏外卖原价自动加 1 元，活动档位随新价格重新匹配。</p><div class="combo-export-demo" role="img" aria-label="Excel 导出示例：冷和热测算左右并排，包含范围、活动距离、套餐内容、价格、成本、到手价及外卖毛利"><div class="combo-export-tabs"><span>冷</span><span>热</span></div><div class="combo-export-sheet"><table><thead><tr><th>范围</th><th>活动距离</th><th>套餐内容</th><th>外卖原价</th><th>活动支出</th><th>到手价</th><th>产品成本</th><th>周边订货价</th><th>外卖毛利</th></tr></thead><tbody><tr><td>全国</td><td>3km</td><td>示例饮品＋示例周边</td><td>¥39.00</td><td>自动匹配</td><td>自动计算</td><td>冷成本</td><td>周边成本</td><td>自动计算</td></tr><tr><td>北上新藏</td><td>4km</td><td>示例饮品＋示例周边</td><td>¥40.00</td><td>重新匹配</td><td>自动计算</td><td>冷成本</td><td>周边成本</td><td>自动计算</td></tr></tbody></table></div><div class="combo-export-caption">示例仅展示主要字段；实际文件还会包含堂食原价、平台扣点、到手率、实付、外卖毛利率及赠送周边汇总。</div></div></div></details>';
 }
 function parseComboGifts(text){
   const items=[],errors=[];
@@ -4282,7 +4290,7 @@ function parseComboGifts(text){
 }
 let comboConfig=null,comboStale=false;
 function readComboConfig(){
-  return {platform:platFilter,time:$("timeSel").value,pack:num($("packFee").value),tech:num($("tbZhiTechRate").value),
+  return {platform:"split",time:$("timeSel").value,pack:num($("packFee").value),tech:num($("tbZhiTechRate").value),
     mtDisc:readDiscount("mt").d*100,tbDisc:readDiscount("tb").d*100,mtOn:$("a_mt_sh").checked,tbOn:$("a_tb_bh").checked,
     mtReduceOn:$("a_mt_jp").checked,tbReduceOn:$("a_tb_jp").checked,mtReduce:num($("a_mt_jp_v").value),tbReduce:num($("a_tb_jp_v").value)};
 }
@@ -4292,7 +4300,7 @@ function comboConfigHtml(c){
   const chk=(k,label)=>'<label><input type="checkbox" data-key="'+k+'"'+(c[k]?' checked':'')+'> '+label+'</label>';
   const group=(key,name,activity)=>'<div class="cc-group"><b>'+name+'</b>'+chk(key+"On",activity)+chk(key+"ReduceOn","减配")+val(key+"Reduce","金额（元）")+'</div>';
   return '<section id="comboConfig"><strong>本次测算配置</strong><div class="cc-fields">'+
-    sel("platform","导出平台",{both:"美团＋淘宝（各 50%）",mt:"美团",tb:"淘宝闪购"})+sel("time","下单时段",TIME_LABEL)+val("pack","打包费（元）")+val("tech","淘宝直营技术费率（%）",0,100)+
+    sel("platform","导出平台",{both:"美团＋淘宝（综合导出）",split:"美团＋淘宝（分表导出）",mt:"美团外卖",tb:"淘宝闪购"})+sel("time","下单时段",TIME_LABEL)+val("pack","打包费（元）")+val("tech","淘宝直营技术费率（%）",0,100)+
     val("mtDisc","美团折扣（%）",0.01,100)+val("tbDisc","淘宝折扣（%）",0.01,100)+'</div><div class="cc-acts">'+group("mt","美团","神会员 · A 档")+group("tb","淘宝","爆红包")+'</div><small>折扣填 90 表示 9 折；红包按门槛自动匹配。配置仅用于本次套餐，导出含直营／代理及 3 km／4 km。</small><div id="comboConfigStatus" role="status"></div></section>';
 }
 function renderComboBuilder(status=""){
